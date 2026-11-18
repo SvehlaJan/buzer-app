@@ -89,15 +89,15 @@ export function evaluateDraft(i: { text: string; extraction: Extraction; classif
     projectId: string | null; assigneeId: string | null };
 ```
 
-- [ ] Write failing table tests: every row of the spec's examples table; project 0.80 → ready,
+- [x] Write failing table tests: every row of the spec's examples table; project 0.80 → ready,
       0.79 → review; duration 0.60 / 0.59; assignee 0.80 / 0.79; assignee not a member of the
       project → review; unscheduled delegation → ready with `startInstant`/`durationMinutes` null;
       delegated + ambiguous start → review; owner without start → review; stated duration skips
       the duration threshold; `classification: null` → review; start 4 min in the past → ready,
       6 min → review; repeat without a start → review; `isTask=false` or blank title → review with
       the dictated text as title; `durationMinutes` null whenever there is no start.
-- [ ] Implement; `npm test -- quickAddPolicy` and `npm run typecheck` green.
-- [ ] Commit `feat: add quick add draft policy`.
+- [x] Implement; `npm test -- quickAddPolicy` and `npm run typecheck` green.
+- [x] Commit `feat: add quick add draft policy`.
 
 ### Task 3: Backend Gemini adapters
 
@@ -105,7 +105,7 @@ export function evaluateDraft(i: { text: string; extraction: Extraction; classif
 Test `backend/test/quickadd/geminiTaskExtractor.test.ts`, `backend/test/quickadd/geminiTaskClassifier.test.ts`,
 `backend/test/redaction.test.ts`.
 
-- [ ] Failing extractor tests with an injected `fetch` stub: `POST …/v1/interactions`; key only in
+- [x] Failing extractor tests with an injected `fetch` stub: `POST …/v1/interactions`; key only in
       `x-goog-api-key`, absent from the URL; body has `model`, `generation_config.thinking_level`,
       `system_instruction` (rules, local date/weekday/time, time zone), `input` = text,
       `response_format` `{ type: "text", mime_type: "application/json", schema }`; no
@@ -113,17 +113,18 @@ Test `backend/test/quickadd/geminiTaskExtractor.test.ts`, `backend/test/quickadd
       than `completed`, no text, invalid JSON or schema mismatch (unknown `startStatus`) →
       `QuickAddUpstreamError`; title trimmed to 120 chars; abort honoured; non-2xx →
       `QuickAddUpstreamError { status }`.
-- [ ] Failing classifier tests: `POST …/v1beta/decisions`, model `gemini-decision-1`, `input` passed
+- [x] Failing classifier tests: `POST …/v1beta/decisions`, model `gemini-decision-1`, `input` passed
       through; keys `p000…`, `m015…m240`, `u000…` with names as descriptions; project question
       omitted for 1 project (probability 1) and 0 projects (`project: null`); assignee question
       omitted when only the owner exists (probability 1); the chosen key maps back to its id or
       minutes with `probabilities[choice]`; non-2xx or malformed body → `QuickAddUpstreamError`;
       abort honoured.
-- [ ] Redaction test only: `{"x-goog-api-key":"abc"}` and `x-goog-api-key: abc` are redacted
-      (already covered by `isCredentialKey`'s `endsWith("apikey")`; no code change expected).
-- [ ] Implement the extractor prompt per spec (any language, date rules, never invent) and the
+- [x] Redaction test: `{"x-goog-api-key":"abc"}` and `x-goog-api-key: abc` are redacted. The
+      object form was already covered; the plain-text form was **not** (the pattern only knew
+      `api_key`), so `KEY_VALUE_PATTERN` now also matches `api-key`/`apikey` and `*-api-key`.
+- [x] Implement the extractor prompt per spec (any language, date rules, never invent) and the
       classifier per the API notes.
-- [ ] `npm test` and `npm run typecheck` green. Commit `feat: add Gemini quick add adapters`.
+- [x] `npm test` and `npm run typecheck` green. Commit `feat: add Gemini quick add adapters`.
 
 ### Task 4: Backend history query, service, config, route, e2e fakes
 
@@ -137,13 +138,14 @@ service needs them), `backend/test/e2eServer.ts`, `backend/.env.example`,
 `backend/test/quickadd/quickAddService.test.ts`, `backend/test/http/routes.test.ts`,
 `backend/test/e2eServer.test.ts`.
 
-- [ ] Failing repository test: `listRecentExamples(100)` returns root tasks only
+- [x] Failing repository test: `listRecentExamples(100)` returns root tasks only
       (`parent_id is null`), not deleted, open and completed, newest `updated_at` first, limited;
       fields title, projectId, durationMinutes, assigneeId.
-- [ ] Failing service tests: both calls start before either resolves; one deadline
+- [x] Failing service tests: both calls start before either resolves; one deadline
       (`QUICK_ADD_TIMEOUT_MS`) aborts both; extractor failure or deadline → throws (route → 503)
       and captures `quick_add_extract_failed`; classifier failure → `review` and captures
-      `quick_add_classify_failed`; classifier skipped when `isTask=false`; the Decision 1 input
+      `quick_add_classify_failed`; classification ignored when `isTask=false` (both calls still
+      start in parallel); the Decision 1 input
       holds the date line, recent-task rows (project names, "me" for the owner or no assignee,
       rows of inactive projects skipped) and the dictated text; projects = `listActive()` (cap
       255); assignees = owner first, then unique active collaborators of active projects; start
@@ -151,19 +153,19 @@ service needs them), `backend/test/e2eServer.ts`, `backend/.env.example`,
       `YYYY-MM-DDTHH:mm`); response draft per spec (`projectName`; `assignee` null when the
       project cannot assign tasks; owner shaped like `/projects`' current user); exactly one
       `quick_add_draft` info log line with text, status, draft, top probabilities and latencies.
-- [ ] Failing route tests: 401 without bearer; 400 for empty or 1001-char text and a bad time
+- [x] Failing route tests (in `backend/test/http/quickAddRoute.test.ts`): 401 without bearer; 400 for empty or 1001-char text and a bad time
       zone; `503 quick_add_unavailable` without the service and on extractor failure; 200 shape
       matches the spec exactly.
-- [ ] Config: `GEMINI_API_KEY` (default `""`), `GEMINI_EXTRACT_MODEL` (`gemini-3.5-flash-lite`),
+- [x] Config: `GEMINI_API_KEY` (default `""`), `GEMINI_EXTRACT_MODEL` (`gemini-3.5-flash-lite`),
       `GEMINI_EXTRACT_THINKING_LEVEL` (`minimal`; one of `minimal|low|medium|high|xhigh`),
       `QUICK_ADD_TIMEOUT_MS` (`15000`). Add them to `.env.example`. Runbook: **gate: billing
       enabled on the Gemini project**, set the key in the VPS env file, restart, smoke test with
       `curl` to `/quick-add/draft`.
-- [ ] e2e fakes (fixture projects are "Test Personal" and "Test Shared"; collaborators "Me" and
+- [x] e2e fakes (fixture projects are "Test Personal" and "Test Shared"; collaborators "Me" and
       "Wife"): "dentist" → owner 0.97, Test Personal 0.91, 15 min 0.72, start tomorrow 09:00 →
       `ready`; "report" → Test Shared 0.97, 120 min 0.41, start Friday 08:00 → `review`; "fail" →
       extractor throws → 503.
-- [ ] `cd backend && npm test && npm run typecheck && npm run build` green.
+- [x] `cd backend && npm test && npm run typecheck && npm run build` green.
       Commit `feat: add quick add draft endpoint`.
 
 ### Task 5: Shared client model and API
@@ -173,13 +175,13 @@ Modify `client/shared/src/commonMain/kotlin/app/buzer/shared/api/BuzerApiClient.
 `BuzerApiClientJsonTest`, `BuzerApiClientErrorTest` and `BuzerApiClientTimeoutTest` in
 `client/shared/src/commonTest/kotlin/app/buzer/shared/api/`.
 
-- [ ] Failing tests: deserialize the spec's 200 example, and a `review` draft with null
+- [x] Failing tests: deserialize the spec's 200 example, and a `review` draft with null
       `dueDatetime`/`durationMinutes`/`projectId`/`assignee`; a 503 maps through the existing
       error mapping; the call uses a 20 s timeout (`QUICK_ADD_TIMEOUT_MILLIS = 20_000L`; default
       is 5 s, mutations 15 s, backend deadline 15 s).
-- [ ] Implement `quickAddDraft(request)` on `BuzerApiClient` only (not on `TaskBackendClient`: the
+- [x] Implement `quickAddDraft(request)` on `BuzerApiClient` only (not on `TaskBackendClient`: the
       dialog calls `EnforcementDependencies.apiClient(context)` directly, so no fakes change).
-- [ ] `./gradlew :shared:testAndroidHostTest` green (from `client/`). Commit `feat: add quick add client API`.
+- [x] `./gradlew :shared:testAndroidHostTest` green (from `client/`). Commit `feat: add quick add client API`.
 
 ### Task 6: Quick add dialog, pre-filled form, widget
 
@@ -191,30 +193,31 @@ Modify `ui/screens/AddTaskScreen.kt` (`initialDraft`), `ui/App.kt`, `MainActivit
 `AndroidManifest.xml`; Test `client/androidApp/src/test/kotlin/app/buzer/android/quickadd/QuickAddDraftMappingTest.kt`,
 `QuickAddStateTest.kt`.
 
-- [ ] Failing `QuickAddDraftMappingTest`: draft → `CreateTaskRequest` equals what
+- [x] Failing `QuickAddDraftMappingTest`: draft → `CreateTaskRequest` equals what
       `addTaskCreateRequest` builds for the same fields (`timeZone` only when recurrence ≠ never;
       `assigneeId` from `assignee`); draft → `TaskEditorDraft` (date/hour/minute in the device
       zone, duration, project, assignee as `ProjectCollaborator`, recurrence); an unscheduled
       delegated draft → empty schedule; dictated text → fallback draft (title only).
-- [ ] Failing `QuickAddStateTest` (pure Kotlin, injected ticker): `ready` → Countdown(5) → ticks
+- [x] Failing `QuickAddStateTest` (pure reducer `reduceQuickAdd`; the activity owns the ticker): `ready` → Countdown(5) → ticks
       → Creating with the mapped request; `Success` → Created; any other result → OpenForm(draft);
       Undo → Editing(text), no request; Edit → OpenForm(draft); `review` → OpenForm(draft); 503,
       network error or exception → OpenForm(fallback from text).
-- [ ] Implement the state and the Compose dialog: dialog theme, auto-focus + keyboard, IME action
+- [x] Implement the state and the Compose dialog: dialog theme, auto-focus + keyboard, IME action
       Send and a Send button (disabled when blank), loading indicator, summary card (title,
       start, duration, project, assignee), countdown with Undo and Edit, "Created". The countdown
       runs in `lifecycleScope` (keeps going in the background). Test tags: `quick_add_text`,
       `quick_add_send`, `quick_add_undo`, `quick_add_edit`, `quick_add_countdown`.
-- [ ] `AddTaskScreen(initialDraft: TaskEditorDraft? = null)`: seeds `draft`; its `projectId` wins
+- [x] `AddTaskScreen(quickAddDraft: QuickAddDraft? = null)` (public type; `TaskEditorDraft` is
+      internal), mapped with `toEditorDraft`: seeds `draft`; its `projectId` wins
       over the remembered project; check that the project-load effect does not overwrite the
       seeded project or assignee. Back from a pre-filled form asks to discard like any unsaved
       draft (expected). `App.kt`/`MainActivity`: decode `EXTRA_QUICK_ADD_DRAFT` (JSON of
       `QuickAddDraft`) → mapping → `AddTaskScreen`. The dialog opens the form with
       `FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TASK` (extras are read only in `onCreate`)
       and finishes.
-- [ ] Widget PendingIntent → `QuickAddActivity` (`FLAG_IMMUTABLE`); label "🎤 Quick add";
+- [x] Widget PendingIntent → `QuickAddActivity` (`FLAG_IMMUTABLE`); label "🎤 Quick add";
       manifest per spec.
-- [ ] `./gradlew :shared:testAndroidHostTest :androidApp:testDebugUnitTest :androidApp:assembleDebug`
+- [x] `./gradlew :shared:testAndroidHostTest :androidApp:testDebugUnitTest :androidApp:assembleDebug`
       green, with the existing add-task suites unchanged. Commit `feat: add voice quick add dialog and pre-filled form`.
 
 ### Task 7: Instrumentation tests and full verification
