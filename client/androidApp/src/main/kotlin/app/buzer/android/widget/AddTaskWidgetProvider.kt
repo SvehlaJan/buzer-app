@@ -6,8 +6,8 @@ import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
-import app.buzer.android.MainActivity
 import app.buzer.android.R
+import app.buzer.android.quickadd.QuickAddActivity
 
 class AddTaskWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(
@@ -16,9 +16,7 @@ class AddTaskWidgetProvider : AppWidgetProvider() {
         appWidgetIds: IntArray
     ) {
         appWidgetIds.forEach { appWidgetId ->
-            val intent = Intent(context, MainActivity::class.java).apply {
-                putExtra(EXTRA_OPEN_ADD_TASK, true)
-            }
+            val intent = Intent(context, QuickAddActivity::class.java)
             val pendingIntent = PendingIntent.getActivity(
                 context,
                 appWidgetId,

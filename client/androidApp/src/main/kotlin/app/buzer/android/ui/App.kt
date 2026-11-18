@@ -16,6 +16,7 @@ import app.buzer.android.enforcement.CoordinatorActionResult
 import app.buzer.android.observability.ScreenContext
 import app.buzer.android.ui.navigation.ExternalTodoistLauncher
 import app.buzer.android.ui.screens.AddTaskScreen
+import app.buzer.shared.model.QuickAddDraft
 import app.buzer.android.ui.screens.EditTaskScreen
 import app.buzer.android.ui.screens.HomeScreen
 import app.buzer.android.ui.screens.HomeScreenState
@@ -42,6 +43,7 @@ internal fun screenContextFor(section: AppSection, editingTaskId: String?): Scre
 @Composable
 fun BuzerApp(
     openAddTask: Boolean = false,
+    quickAddDraft: QuickAddDraft? = null,
     snapshot: SnapshotViewState? = null,
     homeRefreshInFlight: Boolean = false,
     homeInteractionInFlight: Boolean = false,
@@ -131,7 +133,8 @@ fun BuzerApp(
                 AppSection.Add -> AddTaskScreen(
                     onBack = { section = AppSection.Home },
                     onCreateTask = onCreateTask,
-                    onRefreshWarning = onRefreshWarningSnapshot
+                    onRefreshWarning = onRefreshWarningSnapshot,
+                    quickAddDraft = quickAddDraft
                 )
 
                 AppSection.Edit -> {
