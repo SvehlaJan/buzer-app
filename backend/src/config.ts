@@ -13,6 +13,20 @@ export interface AppConfig {
   WHATSAPP_DRY_RUN: boolean;
   WHATSAPP_SESSION_PATH: string;
   WHATSAPP_CLIENT_ID: string;
+  GEMINI_API_KEY: string;
+  GEMINI_EXTRACT_MODEL: string;
+  GEMINI_EXTRACT_THINKING_LEVEL: string;
+  QUICK_ADD_TIMEOUT_MS: number;
+}
+
+const THINKING_LEVELS = ["minimal", "low", "medium", "high", "xhigh"];
+
+function thinkingLevel(value: string | undefined): string {
+  const level = value ?? "minimal";
+  if (!THINKING_LEVELS.includes(level)) {
+    throw new Error(`GEMINI_EXTRACT_THINKING_LEVEL must be one of ${THINKING_LEVELS.join(", ")}`);
+  }
+  return level;
 }
 
 export function loadConfig(): AppConfig {
@@ -28,7 +42,11 @@ export function loadConfig(): AppConfig {
     PORT: Number(process.env.PORT ?? 3000),
     WHATSAPP_DRY_RUN: process.env.WHATSAPP_DRY_RUN !== "false",
     WHATSAPP_SESSION_PATH: process.env.WHATSAPP_SESSION_PATH ?? "whatsapp-sessions",
-    WHATSAPP_CLIENT_ID: process.env.WHATSAPP_CLIENT_ID ?? "buzer"
+    WHATSAPP_CLIENT_ID: process.env.WHATSAPP_CLIENT_ID ?? "buzer",
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY ?? "",
+    GEMINI_EXTRACT_MODEL: process.env.GEMINI_EXTRACT_MODEL ?? "gemini-3.5-flash-lite",
+    GEMINI_EXTRACT_THINKING_LEVEL: thinkingLevel(process.env.GEMINI_EXTRACT_THINKING_LEVEL),
+    QUICK_ADD_TIMEOUT_MS: Number(process.env.QUICK_ADD_TIMEOUT_MS ?? 15_000)
   };
 }
 

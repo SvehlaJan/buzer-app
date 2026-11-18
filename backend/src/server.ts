@@ -27,11 +27,23 @@ import {
   backendObservability
 } from "./diagnostics/backendObservability.js";
 import { redactString, redactUrl } from "./diagnostics/redaction.js";
+import { GeminiTaskClassifier } from "./quickadd/geminiTaskClassifier.js";
+import { GeminiTaskExtractor } from "./quickadd/geminiTaskExtractor.js";
+import { QuickAddService } from "./quickadd/quickAddService.js";
+import type { TaskClassifier, TaskExtractor } from "./quickadd/quickAddTypes.js";
+
+export interface QuickAddOptions {
+  extractor: TaskExtractor;
+  classifier: TaskClassifier;
+  timeoutMs: number;
+}
 
 export interface CreateBackendCoreOptions {
   db: Database.Database;
   currentUserId: string;
   todoist: TodoistAdapter;
+  /** Omit to disable quick add (the route answers 503). */
+  quickAdd?: QuickAddOptions | undefined;
   todoistRuntime?: TodoistRuntime | undefined;
   whatsapp?: { sender: AccountabilitySender; recipientId: string } | undefined;
   escalationService?: EscalationService | null | undefined;
@@ -47,6 +59,7 @@ export interface BackendCore {
   escalationService: EscalationService | null;
   todoistRuntime: TodoistRuntime;
   actions: TaskActionService;
+  quickAdd: QuickAddService | null;
 }
 
 export function createBackendCore(options: CreateBackendCoreOptions): BackendCore {
@@ -93,6 +106,18 @@ export function createBackendCore(options: CreateBackendCoreOptions): BackendCor
     currentUserId: options.currentUserId,
     requireMirrorReady: true
   });
+  const quickAdd = options.quickAdd === undefined
+    ? null
+    : new QuickAddService({
+      extractor: options.quickAdd.extractor,
+      classifier: options.quickAdd.classifier,
+      tasks,
+      projects,
+      collaborators,
+      ownerId: options.currentUserId,
+      timeoutMs: options.quickAdd.timeoutMs,
+      observability
+    });
 
   return {
     tasks,
@@ -102,7 +127,8 @@ export function createBackendCore(options: CreateBackendCoreOptions): BackendCor
     snapshots,
     escalationService,
     todoistRuntime,
-    actions
+    actions,
+    quickAdd
   };
 }
 
@@ -211,7 +237,8 @@ export function buildServer(options: BuildServerOptions) {
       actions: core.actions,
       projects: core.projects,
       collaborators: core.collaborators,
-      devices: core.devices
+      devices: core.devices,
+      quickAdd: core.quickAdd
     });
   });
   app.after(() => {
@@ -255,6 +282,17 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     db,
     currentUserId,
     todoist,
+    quickAdd: CONFIG.GEMINI_API_KEY === ""
+      ? undefined
+      : {
+        extractor: new GeminiTaskExtractor({
+          apiKey: CONFIG.GEMINI_API_KEY,
+          model: CONFIG.GEMINI_EXTRACT_MODEL,
+          thinkingLevel: CONFIG.GEMINI_EXTRACT_THINKING_LEVEL
+        }),
+        classifier: new GeminiTaskClassifier({ apiKey: CONFIG.GEMINI_API_KEY }),
+        timeoutMs: CONFIG.QUICK_ADD_TIMEOUT_MS
+      },
     whatsapp: { sender: whatsappSender, recipientId: whatsappRecipientId },
     observability: backendObservability
   });

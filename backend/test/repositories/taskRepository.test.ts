@@ -272,6 +272,28 @@ describe("TaskRepository", () => {
   });
 });
 
+describe("TaskRepository.listRecentExamples", () => {
+  it("returns root, non-deleted tasks (open and completed), newest update first, limited", () => {
+    const db = new Database(":memory:");
+    migrate(db);
+    const repo = new TaskRepository(db);
+    const rows: Partial<TodoistTaskUpsert>[] = [
+      { id: "old", todoistTaskId: "t-old", title: "Old", updatedAt: "2026-11-01T10:00:00Z" },
+      { id: "done", todoistTaskId: "t-done", title: "Done", completedAt: "2026-11-10T10:00:00Z", updatedAt: "2026-11-10T10:00:00Z", durationMinutes: 45, assigneeId: "petra" },
+      { id: "new", todoistTaskId: "t-new", title: "New", updatedAt: "2026-11-15T10:00:00Z" },
+      { id: "child", todoistTaskId: "t-child", title: "Child", parentId: "t-new", updatedAt: "2026-11-16T10:00:00Z" },
+      { id: "gone", todoistTaskId: "t-gone", title: "Gone", deletedAt: "2026-11-17T10:00:00Z", updatedAt: "2026-11-17T10:00:00Z" }
+    ];
+    for (const row of rows) repo.upsertTodoistTask(taskUpsert(row));
+
+    expect(repo.listRecentExamples(2)).toEqual([
+      { title: "New", projectId: "project-1", durationMinutes: null, assigneeId: null },
+      { title: "Done", projectId: "project-1", durationMinutes: 45, assigneeId: "petra" }
+    ]);
+    expect(repo.listRecentExamples(10).map((row) => row.title)).toEqual(["New", "Done", "Old"]);
+  });
+});
+
 describe("DeviceRepository", () => {
   it("upserts device check-in payloads", () => {
     const db = new Database(":memory:");

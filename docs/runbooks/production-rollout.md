@@ -114,3 +114,28 @@ Perform the following smoke tests on the physical device and VPS:
      - Tags include `request_id`, `route`, and `status_code`.
      - Request body, cookies, and user fields are absent/null.
      - **Zero secret leaks**.
+
+---
+
+### Phase 5: Voice Quick Add (Gemini)
+Spec: `docs/superpowers/specs/2026-11-18-voice-quick-add-design.md`. API facts and live latencies:
+`docs/notes/2026-11-18-gemini-quick-add-api-notes.md`.
+
+1. **Gate: billing.** On https://aistudio.google.com/projects the Gemini project must show a paid
+   tier (billing linked, prepaid credit > 0). Without credit the API stops answering and quick add
+   falls back to the pre-filled add-task form.
+2. **Key.** Create the key at https://aistudio.google.com/api-keys (new keys are limited to the
+   Gemini API by default). Add it on the VPS to `/home/skclaw/PROJECTS/buzer-app/.env`:
+   ```dotenv
+   GEMINI_API_KEY=<key>
+   ```
+   Docker Compose loads `.env` through `env_file`. Optional tuning keys (defaults shown):
+   `GEMINI_EXTRACT_MODEL=gemini-3.5-flash-lite`, `GEMINI_EXTRACT_THINKING_LEVEL=minimal`,
+   `QUICK_ADD_TIMEOUT_MS=15000` (keep it below the app's 20 s timeout).
+3. **Restart** with `scripts/deploy-vps.sh` (or `docker compose up -d` to pick up `.env` changes).
+4. **Smoke test** from the VPS (token from the local `.env`, never pasted anywhere):
+   ```bash
+   curl -sS -X POST http://127.0.0.1:18432/quick-add/draft -H "authorization: Bearer $ANDROID_API_TOKEN" -H 'content-type: application/json' -d '{"text":"Call the dentist tomorrow at nine","timeZone":"Europe/Prague"}'
+   ```
+   Expect HTTP 200 with `status` `ready` or `review`; `503 quick_add_unavailable` means the key is
+   missing or Gemini failed (check `docker compose logs backend | grep quick_add`).
