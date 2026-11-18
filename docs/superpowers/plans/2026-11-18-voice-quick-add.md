@@ -229,9 +229,12 @@ Modify `ui/screens/AddTaskScreen.kt` (`initialDraft`), `ui/App.kt`, `MainActivit
       Personal with 15 min; (2) same, tap Undo → no `POST /tasks` recorded; (3) "Prepare the
       quarterly report Friday at 8" → the add-task form opens with that title and Test Shared
       selected; (4) "fail …" → the add-task form opens with the sentence as title.
-- [ ] Iterate: `ANDROID_TEST_CLASS=app.buzer.android.quickadd.QuickAddRealBackendTest scripts/e2e-real-backend.sh`.
-- [ ] Full unfiltered `scripts/e2e-real-backend.sh` green (AGENTS.md: UI change).
-- [ ] Commit `test: cover voice quick add end to end`. Push; check `gh run list --workflow=ci.yml --limit 1`.
+- [x] Iterate: `ANDROID_TEST_CLASS=app.buzer.android.quickadd.QuickAddRealBackendTest scripts/e2e-real-backend.sh` → 4/4.
+- [x] Full unfiltered `scripts/e2e-real-backend.sh`: 120/121; the one failure
+      (`BlockerActivityFakeBackendTest.automatedReviewStartPreservesDirtyAddDraft`, "Activity never
+      becomes RESUMED") passed on a class rerun (44/44) → emulator lifecycle flake.
+- [x] Commit `test: cover voice quick add end to end`.
+- [ ] Push; check `gh run list --workflow=ci.yml --limit 1` (waits for the owner's go-ahead).
 
 ### Task 8: Live rollout and manual verification (owner + agent)
 

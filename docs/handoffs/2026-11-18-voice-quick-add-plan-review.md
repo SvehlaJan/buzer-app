@@ -85,6 +85,62 @@ Decision: `docs/decisions/2026-11-18-voice-quick-add.md` (revised, with a "Revis
 
 ## Next recommended step
 
-Commit the docs on `feature/voice-quick-add`, then implement Tasks 2–4 (backend) and 5–6
-(client), which are independent, followed by Task 7. The owner must enable billing and create
-the key before Task 8.
+(Superseded by the implementation section below.)
+
+## Implementation (Tasks 2–7), same session
+
+Executed inline with `superpowers:executing-plans`; ledger in the git-ignored
+`.superpowers/sdd/2026-11-18-voice-quick-add/progress.md` (deleted after the run).
+
+Commits on `feature/voice-quick-add`: `8508fc9` policy, `05e889f` Gemini adapters (+ redaction
+fix), `de36296` endpoint/config/e2e fakes/runbook, `4fd4519` client API, `adce38f` dialog +
+pre-filled form + widget, `b1e5643` instrumentation tests. Not pushed.
+
+Rulings made during implementation (each with its cost if wrong):
+- Redaction: plain-text `x-goog-api-key: <v>` was not redacted; `KEY_VALUE_PATTERN` now also
+  matches `api-key`/`apikey`/`*-api-key` (cost: over-redaction of harmless `*-api-key` strings).
+- Both Gemini calls always start in parallel; the classification is ignored when `isTask=false`
+  (cost: one ~$0.00004 Decision 1 call per non-task).
+- A `ready` delegation whose project cannot carry the assignee is downgraded to `review`.
+- The per-draft log line goes to the Fastify request logger (stdout); `BackendObservability.info`
+  drops `text`/`title` keys.
+- `AddTaskScreen` takes `quickAddDraft: QuickAddDraft?` (public) instead of the internal
+  `TaskEditorDraft` the plan named (would not compile).
+- The dialog state is a pure reducer (`reduceQuickAdd`); the activity owns the 1 s ticker.
+- Route tests live in `backend/test/http/quickAddRoute.test.ts`.
+
+Deferred minors (self-review):
+- Rotating the phone while the dialog is open recreates it and loses the typed text.
+- Back during the countdown closes the dialog without creating the task (Home still creates).
+
+Verification:
+- Command: `cd backend && npm test && npm run typecheck && npm run build`
+- Result: PASS
+- Evidence: 45 files, 568 tests.
+
+- Command: `cd client && ./gradlew :shared:testAndroidHostTest :androidApp:testDebugUnitTest :androidApp:assembleDebug`
+- Result: PASS
+- Evidence: BUILD SUCCESSFUL (includes `BuzerApiClientQuickAddTest`, `QuickAddDraftMappingTest`,
+  `QuickAddStateTest`; existing add-task suites unchanged).
+
+- Command: `ANDROID_TEST_CLASS=app.buzer.android.quickadd.QuickAddRealBackendTest scripts/e2e-real-backend.sh`
+- Result: PASS
+- Evidence: 4/4 on pixel8Api34 (first run failed only because the test read the metadata-only
+  `/__calls` log; fixed to `/__calls/full`).
+
+- Command: `scripts/e2e-real-backend.sh` (full, unfiltered)
+- Result: PASS with one flake
+- Evidence: 120/121; `BlockerActivityFakeBackendTest.automatedReviewStartPreservesDirtyAddDraft`
+  ("Activity never becomes RESUMED") passed on a class rerun, 44/44.
+
+- Command: final whole-branch review
+- Result: self-review only (no reviewer subagent was requested in this session)
+- Evidence: no key in log/capture paths; findings above.
+
+Manual verification: none on a device yet (plan Task 8).
+
+## Next recommended step
+
+Push `feature/voice-quick-add` and check CI, merge to `master`, then plan Task 8: confirm billing
+shows a paid tier, deploy to the VPS (the key is already in `.env`), smoke test
+`/quick-add/draft`, install on the Pixel 10 and dictate the spec fixtures.
