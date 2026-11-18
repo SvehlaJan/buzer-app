@@ -6,6 +6,8 @@ import app.buzer.shared.model.ExtendTaskRequest
 import app.buzer.shared.model.FocusedChecklistMutationRequest
 import app.buzer.shared.model.MutationResponse
 import app.buzer.shared.model.ProjectsResponse
+import app.buzer.shared.model.QuickAddDraftRequest
+import app.buzer.shared.model.QuickAddDraftResponse
 import app.buzer.shared.model.TaskActionRequest
 import app.buzer.shared.model.TasksSnapshotResponse
 import app.buzer.shared.model.UpdateTaskRequest
@@ -71,6 +73,10 @@ class BuzerApiClient(
 
     override suspend fun createTask(request: CreateTaskRequest): MutationResponse =
         execute(HttpMethod.Post, "/tasks", body = request, timeoutMillis = MUTATION_TIMEOUT_MILLIS)
+
+    /** Drafts a task from dictated text. The backend may wait up to 15 s on Gemini. */
+    suspend fun quickAddDraft(request: QuickAddDraftRequest): QuickAddDraftResponse =
+        execute(HttpMethod.Post, "/quick-add/draft", body = request, timeoutMillis = QUICK_ADD_TIMEOUT_MILLIS)
 
     override suspend fun startTask(id: String, request: TaskActionRequest): MutationResponse =
         execute(HttpMethod.Post, "/tasks/$id/start", body = request, timeoutMillis = MUTATION_TIMEOUT_MILLIS)
@@ -271,6 +277,7 @@ private fun Throwable.toRequestFailure(requestId: String): Throwable {
 
 private const val DEFAULT_TIMEOUT_MILLIS = 5_000L
 private const val MUTATION_TIMEOUT_MILLIS = 15_000L
+private const val QUICK_ADD_TIMEOUT_MILLIS = 20_000L
 
 internal fun defaultHttpClient(
     token: String,
