@@ -3,61 +3,66 @@
 > **For agentic workers:** Use the `buzer-subagent-delivery` skill (or superpowers:executing-plans)
 > task by task. Steps use checkbox (`- [ ]`) syntax. Run the AGENTS.md start-of-session routine first.
 
-**Goal:** Repurpose the home-screen widget into a voice quick add: the owner dictates with Gboard
-Rambler into `QuickAddActivity`, the backend drafts the task with Gemini (extraction) + Gemini
-Decision 1 (project and duration with calibrated probabilities), and the client auto-creates it
-after a 5 s undo window when confident, or asks otherwise.
+**Goal:** Repurpose the home-screen widget into a voice quick add. The owner dictates with Gboard
+Rambler into `QuickAddActivity`. The backend drafts the task with Gemini 3.5 Flash-Lite (extraction)
+and Gemini Decision 1 (project, duration and assignee with calibrated probabilities, the owner's
+recent tasks as examples). A confident draft is created after a 5 s countdown with Undo and Edit;
+anything else opens the existing add-task form pre-filled.
 
 **Spec:** `docs/superpowers/specs/2026-11-18-voice-quick-add-design.md`
 **Decision:** `docs/decisions/2026-11-18-voice-quick-add.md`
+**API facts:** `docs/notes/2026-11-18-gemini-quick-add-api-notes.md`
 
 **Tech stack:** Node.js/TypeScript, Fastify, Zod, Vitest, `fetch`; Kotlin Multiplatform shared
 module, Compose, Android instrumentation via `scripts/e2e-real-backend.sh`.
 
 ## Global constraints
 
+- **KISS.** Two outcomes (`ready`, `review`); every failure path ends in the pre-filled add-task
+  form. Do not add states, screens, options or settings the spec does not name.
 - Task creation goes only through the existing `POST /tasks` / `AddTaskDependencies.createTaskAction`.
   `POST /quick-add/draft` never writes to Todoist or SQLite.
-- No dictated text in any log, Sentry event, breadcrumb, screenshot, view hierarchy or database.
-  Reviewers must grep every new log/capture call for `text`, `title`, `utterance`.
-- `GEMINI_API_KEY` only via `x-goog-api-key` header; never in URLs, never committed, never in the APK.
+- `GEMINI_API_KEY` only via the `x-goog-api-key` header; never in URLs, never committed, never in
+  the APK. Dictated text never goes into git (except the spec's fixture sentences) or GitHub
+  issues; VPS logs and Sentry may contain it.
+- No sampling parameters (`temperature`, `top_p`, `top_k`) in Gemini requests: deprecated on
+  these models.
 - No new SQLite tables or migrations. No changes to existing route request/response shapes.
-- Do not start Task 2+ before Task 1's notes file exists: the Decisions API shape is unverified.
-- Worktree: `.worktrees/voice-quick-add` on `feature/voice-quick-add` per `docs/notes/agent-workspaces.md`.
-  Backend tasks (2–4) and client tasks (5–7) may run in parallel worktrees after Task 1.
+- Worktree: `.worktrees/voice-quick-add` on `feature/voice-quick-add` (exists). Backend tasks
+  (2–4) and client tasks (5–6) are independent and may run in parallel worktrees; Task 7 needs
+  both.
 
 ## Existing tests that assert affected behaviour
 
-- Widget → `MainActivity`: none (verified 2026-11-18 by grep over `client/**/test*`,
-  `client/**/androidTest*`). `EXTRA_OPEN_ADD_TASK` handling stays; `AddTaskFakeBackendTest` must
-  stay green unchanged.
-- `backend/test/http/routes.test.ts`, `backend/test/e2eServer.test.ts`: new cases only.
-- `backend/test/redaction.test.ts`: new cases only.
+- Add-task form (gains an optional `initialDraft`, default `null`): `AddTaskScreenStateTest`,
+  `AddTaskCreateFlowTest`, `AddTaskSubmitStateTest`, `AddTaskProjectLoadFeedbackTest`,
+  `AddTaskAssigneePresentationTest` (JVM), `AddTaskFakeBackendTest`, `EditTaskFakeBackendTest`
+  (instrumentation): must stay green **unchanged**.
+- Widget and `EXTRA_OPEN_ADD_TASK`: no test references them (grep over `client/**/test*` and
+  `client/**/androidTest*`, 2026-11-18).
+- `backend/test/http/routes.test.ts`, `backend/test/e2eServer.test.ts`,
+  `backend/test/redaction.test.ts`, `backend/test/repositories/taskRepository.test.ts`,
+  `client/shared/src/commonTest/.../api/BuzerApiClient*Test.kt`: new cases only.
 
 ---
 
-### Task 1: Verify Gemini APIs and pin models (gate)
+### Task 1: Verify Gemini APIs and pin models (gate) — done 2026-11-18
 
 **Files:** Create `docs/notes/2026-11-18-gemini-quick-add-api-notes.md`.
 
-- [ ] Fetch current docs with `npx ctx7@latest library "Gemini API" "generateContent JSON schema structured output REST"`
-      and `"Gemini Decisions API gemini-decision-1 REST request"`; fall back to
-      `https://ai.google.dev/gemini-api/docs` and `https://aistudio.google.com/docs/decisions-api`
-      (the planning session's network could not reach them).
-- [ ] Record: endpoint URLs, auth header, request/response JSON for (a) `generateContent` with
-      `responseMimeType: application/json` + schema, (b) Decisions multiple-choice questions with
-      per-option probabilities. Note option-key rules, max options, whether context text can be
-      combined with the input, and error body shape.
-- [ ] Pick `GEMINI_EXTRACT_MODEL` default (newest stable Flash or Flash-Lite with structured
-      output, not a `-preview`) and record why.
-- [ ] Confirm paid-tier data-use terms and record the link.
-- [ ] With a real key on the dev machine (never committed, never pasted in notes), run one `curl`
-      for each API using fixture "Call the dentist tomorrow at nine"; paste the **response shape**
-      with values redacted to types. Record latency.
-- [ ] If the Decisions API cannot do per-option probabilities for multiple choice, stop and write a
-      handoff: the spec's confidence design must be revisited with the owner.
-
-Verification: notes file reviewed; no secret in `git diff`.
+- [x] Fetch current docs (Context7 `/websites/ai_google_dev_gemini-api`, then the official `.md`
+      pages listed in `https://aistudio.google.com/llms.txt`, reachable from the dev machine).
+- [x] Record endpoints, auth header and request/response JSON for (a) Interactions API structured
+      output (Google now calls `generateContent` legacy) and (b) Decisions `choice` questions;
+      option-key rules (sorted alphabetically → zero-padded keys), limits, shared input, error
+      shapes, deprecated sampling parameters, Interactions storage default.
+- [x] Pick models: `gemini-3.5-flash-lite` at thinking level `minimal` for extraction,
+      `gemini-decision-1` for classification. (Owner first picked `gemini-4-hydrogen`/`medium`;
+      the live test showed 13–28 s per call, so the owner switched to Flash-Lite at 2.3–2.9 s.)
+- [x] Confirm paid-tier data-use terms and record the link.
+- [x] Live `curl` check from the VPS with the real key (read from the VPS `.env`, never printed):
+      response shapes match the notes; latencies recorded in the notes.
+- [x] Gate: the Decisions API returns calibrated per-option probabilities → **PASS**.
 
 ### Task 2: Backend policy and types
 
@@ -70,130 +75,175 @@ export const DURATION_BUCKETS = [15, 30, 45, 60, 90, 120, 180, 240] as const;
 export interface Extraction { isTask: boolean; title: string; startLocal: string | null;
   startStatus: "explicit" | "missing" | "ambiguous"; statedDurationMinutes: number | null;
   recurrencePreset: RecurrencePreset; }
-export interface ScoredOption<K> { key: K; probability: number | null }
-export interface Classification { projects: ScoredOption<string>[]; durations: ScoredOption<number>[] }
+export interface Scored<T> { value: T; probability: number }
+export interface Option { id: string; name: string }
+// project: null when there are no active projects
+export interface Classification { project: Scored<string> | null; duration: Scored<number>; assignee: Scored<string> }
 export interface TaskExtractor { extract(i: { text: string; nowLocal: string; weekday: string; timeZone: string; signal: AbortSignal }): Promise<Extraction> }
-export interface TaskClassifier { classify(i: { text: string; todayLocal: string; projectNames: string[]; signal: AbortSignal }): Promise<Classification> }
-export function evaluateDraft(i: { extraction: Extraction; classification: Classification | null;
-  startInstant: Date | null; now: Date }): { status: "ready" | "needs_input" | "not_a_task";
-  missing: ("title" | "start")[]; ask: ("project" | "duration")[] };
+// input: the shared Decision 1 text (date line, recent tasks, new task); assignees[0] is the owner
+export interface TaskClassifier { classify(i: { input: string; projects: Option[]; assignees: Option[]; signal: AbortSignal }): Promise<Classification> }
+export class QuickAddUpstreamError extends Error { constructor(readonly status: number | null) }
+export function evaluateDraft(i: { text: string; extraction: Extraction; classification: Classification | null;
+  startInstant: Date | null; now: Date; ownerId: string; isProjectMember: (projectId: string, userId: string) => boolean }):
+  { status: "ready" | "review"; title: string; startInstant: Date | null; durationMinutes: number | null;
+    projectId: string | null; assigneeId: string | null };
 ```
 
 - [ ] Write failing table tests: every row of the spec's examples table; project 0.80 → ready,
-      0.79 → ask; duration 0.60 / 0.59; stated duration skips duration threshold; classifier `null`
-      → ask both; start 4 min in the past ok, 6 min → missing start; blank title → not_a_task.
-- [ ] Implement; `npm test -- quickAddPolicy` green; `npm run typecheck` green.
+      0.79 → review; duration 0.60 / 0.59; assignee 0.80 / 0.79; assignee not a member of the
+      project → review; unscheduled delegation → ready with `startInstant`/`durationMinutes` null;
+      delegated + ambiguous start → review; owner without start → review; stated duration skips
+      the duration threshold; `classification: null` → review; start 4 min in the past → ready,
+      6 min → review; repeat without a start → review; `isTask=false` or blank title → review with
+      the dictated text as title; `durationMinutes` null whenever there is no start.
+- [ ] Implement; `npm test -- quickAddPolicy` and `npm run typecheck` green.
 - [ ] Commit `feat: add quick add draft policy`.
 
 ### Task 3: Backend Gemini adapters
 
 **Files:** Create `backend/src/quickadd/geminiTaskExtractor.ts`, `backend/src/quickadd/geminiTaskClassifier.ts`;
-Modify `backend/src/diagnostics/redaction.ts`; Test `backend/test/quickadd/geminiTaskExtractor.test.ts`,
-`backend/test/quickadd/geminiTaskClassifier.test.ts`, `backend/test/redaction.test.ts`.
+Test `backend/test/quickadd/geminiTaskExtractor.test.ts`, `backend/test/quickadd/geminiTaskClassifier.test.ts`,
+`backend/test/redaction.test.ts`.
 
-- [ ] Failing tests with an injected `fetch` stub: key sent in `x-goog-api-key` and absent from the
-      URL; request body matches Task 1 notes; `temperature: 0`; project options keyed `p0..pn` with
-      names only; abort signal honoured; non-2xx → typed `QuickAddUpstreamError { status }` whose
-      message contains **no** response body or input text; malformed JSON → same error class;
-      Zod validates the extractor JSON (reject unknown `startStatus`, clamp title to 120 chars).
-- [ ] Redaction tests: `x-goog-api-key: abc` and `{"goog_api_key":"abc"}` are redacted; add the
-      exact keys `xgoogapikey`, `googapikey`, `geminiapikey`.
-- [ ] Implement extractor prompt per spec (date rules, never invent). Implement classifier per
-      Task 1 shape.
+- [ ] Failing extractor tests with an injected `fetch` stub: `POST …/v1/interactions`; key only in
+      `x-goog-api-key`, absent from the URL; body has `model`, `generation_config.thinking_level`,
+      `system_instruction` (rules, local date/weekday/time, time zone), `input` = text,
+      `response_format` `{ type: "text", mime_type: "application/json", schema }`; no
+      `temperature`/`top_p`/`top_k`; reads the text of the last `model_output` step; status other
+      than `completed`, no text, invalid JSON or schema mismatch (unknown `startStatus`) →
+      `QuickAddUpstreamError`; title trimmed to 120 chars; abort honoured; non-2xx →
+      `QuickAddUpstreamError { status }`.
+- [ ] Failing classifier tests: `POST …/v1beta/decisions`, model `gemini-decision-1`, `input` passed
+      through; keys `p000…`, `m015…m240`, `u000…` with names as descriptions; project question
+      omitted for 1 project (probability 1) and 0 projects (`project: null`); assignee question
+      omitted when only the owner exists (probability 1); the chosen key maps back to its id or
+      minutes with `probabilities[choice]`; non-2xx or malformed body → `QuickAddUpstreamError`;
+      abort honoured.
+- [ ] Redaction test only: `{"x-goog-api-key":"abc"}` and `x-goog-api-key: abc` are redacted
+      (already covered by `isCredentialKey`'s `endsWith("apikey")`; no code change expected).
+- [ ] Implement the extractor prompt per spec (any language, date rules, never invent) and the
+      classifier per the API notes.
 - [ ] `npm test` and `npm run typecheck` green. Commit `feat: add Gemini quick add adapters`.
 
-### Task 4: Backend service, config, route, e2e fakes
+### Task 4: Backend history query, service, config, route, e2e fakes
 
-**Files:** Create `backend/src/quickadd/quickAddService.ts`; Modify `backend/src/config.ts`,
+**Files:** Modify `backend/src/repositories/taskRepository.ts` (`listRecentExamples(limit)`);
+Create `backend/src/quickadd/quickAddService.ts`; Modify `backend/src/config.ts`,
 `backend/src/server.ts` (`createBackendCore` builds the service when the key is set),
-`backend/src/http/routes.ts` (`RouteServices.quickAdd?: QuickAddService`), `backend/test/e2eServer.ts`
-(keyword-driven fakes: "dentist" → Personal 0.91 / 15 min 0.72; "report" → Work 0.97 / 120 0.41;
-no clock time → `missing`), `.env.example` if present, `docs/runbooks/production-rollout.md`;
-Test `backend/test/quickadd/quickAddService.test.ts`, `backend/test/http/routes.test.ts`,
+`backend/src/http/routes.ts` (`RouteServices.quickAdd?: QuickAddService`; reuse
+`currentUserCollaborator`/`projectCollaborators` — move them to a small shared module if the
+service needs them), `backend/test/e2eServer.ts`, `backend/.env.example`,
+`docs/runbooks/production-rollout.md`; Test `backend/test/repositories/taskRepository.test.ts`,
+`backend/test/quickadd/quickAddService.test.ts`, `backend/test/http/routes.test.ts`,
 `backend/test/e2eServer.test.ts`.
 
-- [ ] Failing service tests: extractor and classifier start in parallel (classifier not awaited
-      after extractor); 8 s overall deadline aborts both; classifier failure → `ask` both with
-      fallback options; option keys mapped back to Todoist ids; `assigneeId` = owner when
-      `canAssignTasks`; start resolved with `resolveDueInstant(startLocal, timeZone)` (check its
-      local-time contract first); classifier skipped when `isTask=false`; top-3 options sorted.
-- [ ] Failing route tests: 401 without bearer; 400 for empty/1001-char text and bad time zone;
-      `503 quick_add_disabled` without service; `503 quick_add_unavailable` on extractor error;
-      200 shape matches spec exactly.
-- [ ] Observability: on failures `captureException` with markers `quick_add_extract_failed` /
-      `quick_add_classify_failed` and extras `{ textLength, status, latencyMs }` only. Add a test
-      that spies the observability sink and asserts the fixture sentence never appears in any
-      captured payload or log line.
-- [ ] Implement; config keys per spec; runbook: set `GEMINI_API_KEY` in the VPS env file, **gate:
-      billing enabled on the Gemini project**, restart, smoke test with `curl` to `/quick-add/draft`.
+- [ ] Failing repository test: `listRecentExamples(100)` returns root tasks only
+      (`parent_id is null`), not deleted, open and completed, newest `updated_at` first, limited;
+      fields title, projectId, durationMinutes, assigneeId.
+- [ ] Failing service tests: both calls start before either resolves; one deadline
+      (`QUICK_ADD_TIMEOUT_MS`) aborts both; extractor failure or deadline → throws (route → 503)
+      and captures `quick_add_extract_failed`; classifier failure → `review` and captures
+      `quick_add_classify_failed`; classifier skipped when `isTask=false`; the Decision 1 input
+      holds the date line, recent-task rows (project names, "me" for the owner or no assignee,
+      rows of inactive projects skipped) and the dictated text; projects = `listActive()` (cap
+      255); assignees = owner first, then unique active collaborators of active projects; start
+      resolved with `resolveDueInstant(startLocal, timeZone)` (it accepts floating
+      `YYYY-MM-DDTHH:mm`); response draft per spec (`projectName`; `assignee` null when the
+      project cannot assign tasks; owner shaped like `/projects`' current user); exactly one
+      `quick_add_draft` info log line with text, status, draft, top probabilities and latencies.
+- [ ] Failing route tests: 401 without bearer; 400 for empty or 1001-char text and a bad time
+      zone; `503 quick_add_unavailable` without the service and on extractor failure; 200 shape
+      matches the spec exactly.
+- [ ] Config: `GEMINI_API_KEY` (default `""`), `GEMINI_EXTRACT_MODEL` (`gemini-3.5-flash-lite`),
+      `GEMINI_EXTRACT_THINKING_LEVEL` (`minimal`; one of `minimal|low|medium|high|xhigh`),
+      `QUICK_ADD_TIMEOUT_MS` (`15000`). Add them to `.env.example`. Runbook: **gate: billing
+      enabled on the Gemini project**, set the key in the VPS env file, restart, smoke test with
+      `curl` to `/quick-add/draft`.
+- [ ] e2e fakes (fixture projects are "Test Personal" and "Test Shared"; collaborators "Me" and
+      "Wife"): "dentist" → owner 0.97, Test Personal 0.91, 15 min 0.72, start tomorrow 09:00 →
+      `ready`; "report" → Test Shared 0.97, 120 min 0.41, start Friday 08:00 → `review`; "fail" →
+      extractor throws → 503.
 - [ ] `cd backend && npm test && npm run typecheck && npm run build` green.
       Commit `feat: add quick add draft endpoint`.
 
 ### Task 5: Shared client model and API
 
 **Files:** Create `client/shared/src/commonMain/kotlin/app/buzer/shared/model/QuickAddModels.kt`;
-Modify `client/shared/.../api/BuzerApiClient.kt`, `TaskBackendClient.kt`, and every
-`TaskBackendClient` fake (`grep -rn ": TaskBackendClient" client`); Test in the shared test source
-set next to existing API tests.
+Modify `client/shared/src/commonMain/kotlin/app/buzer/shared/api/BuzerApiClient.kt`; Test next to
+`BuzerApiClientJsonTest`, `BuzerApiClientErrorTest` and `BuzerApiClientTimeoutTest` in
+`client/shared/src/commonTest/kotlin/app/buzer/shared/api/`.
 
-- [ ] Failing tests: deserialize the spec's 200 example (incl. `probability: null`); 503 body maps to
-      a typed failure (`Disabled` / `Unavailable`) via the existing error mapping style.
-- [ ] Implement `quickAddDraft(request)`; fakes return a configurable response.
+- [ ] Failing tests: deserialize the spec's 200 example, and a `review` draft with null
+      `dueDatetime`/`durationMinutes`/`projectId`/`assignee`; a 503 maps through the existing
+      error mapping; the call uses a 20 s timeout (`QUICK_ADD_TIMEOUT_MILLIS = 20_000L`; default
+      is 5 s, mutations 15 s, backend deadline 15 s).
+- [ ] Implement `quickAddDraft(request)` on `BuzerApiClient` only (not on `TaskBackendClient`: the
+      dialog calls `EnforcementDependencies.apiClient(context)` directly, so no fakes change).
 - [ ] `./gradlew :shared:testAndroidHostTest` green (from `client/`). Commit `feat: add quick add client API`.
 
-### Task 6: QuickAddActivity, state machine, widget, Sentry exclusions
+### Task 6: Quick add dialog, pre-filled form, widget
 
-**Files:** Create `client/androidApp/src/main/kotlin/app/buzer/android/quickadd/QuickAddState.kt`,
-`QuickAddActivity.kt`, `QuickAddScreen.kt`; Modify `widget/AddTaskWidgetProvider.kt`,
-`res/layout/add_task_widget.xml`, `res/values/strings.xml` (`add_task_widget_title` → "🎤 Quick add",
-description), `AndroidManifest.xml`, `observability/SentryAndroidObservability.kt`;
-Test `client/androidApp/src/test/kotlin/app/buzer/android/quickadd/QuickAddStateTest.kt`,
-existing Sentry options test if present.
+**Files:** Create in `client/androidApp/src/main/kotlin/app/buzer/android/quickadd/`:
+`QuickAddDraftMapping.kt`, `QuickAddState.kt`, `QuickAddActivity.kt`, `QuickAddScreen.kt`;
+Modify `ui/screens/AddTaskScreen.kt` (`initialDraft`), `ui/App.kt`, `MainActivity.kt`
+(`EXTRA_QUICK_ADD_DRAFT`), `widget/AddTaskWidgetProvider.kt`, `res/layout/add_task_widget.xml`,
+`res/values/strings.xml` (`add_task_widget_title` → "🎤 Quick add", description),
+`AndroidManifest.xml`; Test `client/androidApp/src/test/kotlin/app/buzer/android/quickadd/QuickAddDraftMappingTest.kt`,
+`QuickAddStateTest.kt`.
 
-- [ ] Failing `QuickAddStateTest`: ready → Countdown(5); tick to 0 → Submitting with the exact
-      `CreateTaskRequest` (`timeZone` only when recurrence ≠ never, matching `AddTaskScreen`);
-      pause stops ticks, resume restarts at 5; undo → Editing with text kept and no request;
-      needs_input preselects top chips, changing a chip updates the request and sets the
-      `projectChanged`/`durationChanged` outcome flags; missing start → Editing with message;
-      `not_a_task`, `Disabled`, `Unavailable` states; non-Success `CoordinatorActionResult` →
-      error state with Retry.
-- [ ] Implement state (pure Kotlin, injected clock/ticker) and Compose screen: dialog theme,
-      auto-focus + `SoftwareKeyboardController.show()`, IME action Send, summary card, chips,
-      countdown + Undo, [Open full form] → `MainActivity` with `EXTRA_OPEN_ADD_TASK`.
-      Test tags: `quick_add_text`, `quick_add_send`, `quick_add_undo`, `quick_add_create`,
-      `quick_add_chip_project_<i>`, `quick_add_chip_duration_<i>`, `quick_add_message`.
-- [ ] Logging: `AppLog` lines with `textLength`, status, probabilities, and the `quick_add_outcome`
-      fields only. Grep the new files for `AppLog`/`Sentry` calls and confirm no text/title.
-- [ ] Sentry: `beforeScreenshotCaptureCallback` and `beforeViewHierarchyCaptureCallback` return
-      `false` while `QuickAddActivity` is resumed (track with a process-wide flag set in
-      `onResume`/`onPause`); mask the text field for replay. Unit-test the callbacks.
-- [ ] Widget PendingIntent → `QuickAddActivity` (`FLAG_IMMUTABLE`). Manifest per spec.
+- [ ] Failing `QuickAddDraftMappingTest`: draft → `CreateTaskRequest` equals what
+      `addTaskCreateRequest` builds for the same fields (`timeZone` only when recurrence ≠ never;
+      `assigneeId` from `assignee`); draft → `TaskEditorDraft` (date/hour/minute in the device
+      zone, duration, project, assignee as `ProjectCollaborator`, recurrence); an unscheduled
+      delegated draft → empty schedule; dictated text → fallback draft (title only).
+- [ ] Failing `QuickAddStateTest` (pure Kotlin, injected ticker): `ready` → Countdown(5) → ticks
+      → Creating with the mapped request; `Success` → Created; any other result → OpenForm(draft);
+      Undo → Editing(text), no request; Edit → OpenForm(draft); `review` → OpenForm(draft); 503,
+      network error or exception → OpenForm(fallback from text).
+- [ ] Implement the state and the Compose dialog: dialog theme, auto-focus + keyboard, IME action
+      Send and a Send button (disabled when blank), loading indicator, summary card (title,
+      start, duration, project, assignee), countdown with Undo and Edit, "Created". The countdown
+      runs in `lifecycleScope` (keeps going in the background). Test tags: `quick_add_text`,
+      `quick_add_send`, `quick_add_undo`, `quick_add_edit`, `quick_add_countdown`.
+- [ ] `AddTaskScreen(initialDraft: TaskEditorDraft? = null)`: seeds `draft`; its `projectId` wins
+      over the remembered project; check that the project-load effect does not overwrite the
+      seeded project or assignee. Back from a pre-filled form asks to discard like any unsaved
+      draft (expected). `App.kt`/`MainActivity`: decode `EXTRA_QUICK_ADD_DRAFT` (JSON of
+      `QuickAddDraft`) → mapping → `AddTaskScreen`. The dialog opens the form with
+      `FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TASK` (extras are read only in `onCreate`)
+      and finishes.
+- [ ] Widget PendingIntent → `QuickAddActivity` (`FLAG_IMMUTABLE`); label "🎤 Quick add";
+      manifest per spec.
 - [ ] `./gradlew :shared:testAndroidHostTest :androidApp:testDebugUnitTest :androidApp:assembleDebug`
-      green. Commit `feat: add voice quick add activity and repurpose widget`.
+      green, with the existing add-task suites unchanged. Commit `feat: add voice quick add dialog and pre-filled form`.
 
 ### Task 7: Instrumentation tests and full verification
 
 **Files:** Create `client/androidApp/src/androidTest/kotlin/app/buzer/android/quickadd/QuickAddRealBackendTest.kt`.
 
-- [ ] Tests against `e2eServer` fakes, launching `QuickAddActivity` directly:
-      (1) "Call the dentist tomorrow at nine" → countdown → task appears in e2e mirror with project
-      Personal, 15 min; (2) same, tap Undo → no `POST /tasks` recorded; (3) "Prepare the quarterly
-      report Friday at 8" → duration chips shown, pick 3 h → created with 180; (4) "Buy a gift for
-      mum" → `quick_add_message` mentions start time, nothing created.
+- [ ] Tests against the `e2eServer` fakes, launching `QuickAddActivity` directly:
+      (1) "Call the dentist tomorrow at nine" → countdown → task appears in the e2e mirror in Test
+      Personal with 15 min; (2) same, tap Undo → no `POST /tasks` recorded; (3) "Prepare the
+      quarterly report Friday at 8" → the add-task form opens with that title and Test Shared
+      selected; (4) "fail …" → the add-task form opens with the sentence as title.
 - [ ] Iterate: `ANDROID_TEST_CLASS=app.buzer.android.quickadd.QuickAddRealBackendTest scripts/e2e-real-backend.sh`.
 - [ ] Full unfiltered `scripts/e2e-real-backend.sh` green (AGENTS.md: UI change).
 - [ ] Commit `test: cover voice quick add end to end`. Push; check `gh run list --workflow=ci.yml --limit 1`.
 
 ### Task 8: Live rollout and manual verification (owner + agent)
 
-- [ ] Owner enables billing on the Gemini API project, creates a key restricted to the Generative
-      Language API, puts it in the VPS env file (runbook), restarts the backend.
-- [ ] Smoke test `/quick-add/draft` with `curl` from the dev machine (bearer token from the local
-      env, not pasted into notes).
-- [ ] Install on the Pixel 10 (`docs/notes/local-development.md`), add the widget, dictate the six
-      spec fixtures with Rambler. Record status, latency, and Todoist result per fixture
-      (no dictated text beyond the fixture sentences).
-- [ ] Privacy check: in Sentry (`buzer-android`, `buzer-backend`) search the last hour's events,
-      breadcrumbs and logs for a fixture word ("dentist") → expect zero hits. Check VPS stdout logs
-      the same way.
+- [x] Owner created the key and put it in the VPS `.env` (`~/PROJECTS/buzer-app/.env`,
+      `GEMINI_API_KEY=…`; Docker Compose loads it via `env_file`), 2026-11-18.
+- [ ] Owner confirms the Gemini project shows a paid tier on https://aistudio.google.com/projects
+      (billing linked, prepaid credit > 0).
+- [x] Live API check (moved from Task 1, done 2026-11-18 from the VPS): shapes match the notes;
+      latencies in the notes.
+- [ ] Deploy the backend (runbook), restart, smoke test `/quick-add/draft` with `curl` from the dev
+      machine (bearer token from the local env, not pasted into notes).
+- [ ] Install on the Pixel 10 (`docs/notes/local-development.md`), add the widget, dictate the spec
+      fixtures with Rambler (including the Slovak and the delegated one). Record status, latency
+      and the Todoist result per fixture. If drafts are wrong, try `GEMINI_EXTRACT_MODEL=gemini-4-hydrogen`
+      with `GEMINI_EXTRACT_THINKING_LEVEL=low` and `QUICK_ADD_TIMEOUT_MS` ≤ 18000 (keep it below
+      the client's 20 s). If too many drafts land in `review`, revisit the 0.80 project threshold
+      (the live test with 4 example tasks scored the dentist fixture Personal 0.75).
 - [ ] Handoff with the AGENTS.md verification block; backlog items stay listed in the spec.
