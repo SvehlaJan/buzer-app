@@ -163,6 +163,7 @@ class MainActivity : ComponentActivity() {
                 BuzerApp(
                     openAddTask = openAddTask,
                     quickAddDraft = quickAddDraft,
+                    onQuickAddFormClosed = ::finish,
                     snapshot = snapshotViewState,
                     homeRefreshInFlight = homeRefreshInFlight,
                     homeInteractionInFlight = homeInteractionInFlight,

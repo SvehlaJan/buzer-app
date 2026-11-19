@@ -5,7 +5,16 @@ import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
 import android.os.SystemClock
+import android.content.pm.ActivityInfo
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.test.espresso.Espresso.closeSoftKeyboard
+import androidx.test.espresso.Espresso.pressBack
+import androidx.test.espresso.Espresso.pressBackUnconditionally
+import app.buzer.android.MainActivity
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -95,6 +104,84 @@ class QuickAddRealBackendTest {
             waitForText("Choose project")
             waitForText("This should fail politely")
             assertNoRecordedCall("/tasks")
+        } finally {
+            scenario.close()
+        }
+    }
+
+    @Test
+    fun backDuringCountdownStillCreatesTheTask() {
+        resetTestState()
+        val scenario = ActivityScenario.launch(QuickAddActivity::class.java)
+        try {
+            dictate("Call the dentist tomorrow at nine")
+            waitForText("Creating in")
+            closeSoftKeyboard()
+            pressBackUnconditionally()
+            waitForRecordedCall("/tasks")
+        } finally {
+            scenario.close()
+        }
+    }
+
+    @Test
+    fun rotationDuringCountdownStillCreatesTheTask() {
+        resetTestState()
+        val scenario = ActivityScenario.launch(QuickAddActivity::class.java)
+        try {
+            dictate("Call the dentist tomorrow at nine")
+            waitForText("Creating in")
+            scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+            waitForRecordedCall("/tasks")
+        } finally {
+            runCatching { scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED } }
+            scenario.close()
+        }
+    }
+
+    @Test
+    fun reviewFormLeavesTheOwnersOpenAddFormIntact() {
+        resetTestState()
+        val main = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            waitFor("Add task button") { composeRule.onNodeWithContentDescription("Add task").assertIsDisplayed() }
+            composeRule.onNodeWithContentDescription("Add task").performClick()
+            waitForTag("titleInput")
+            composeRule.onNodeWithTag("titleInput").performTextInput("Unsaved own draft")
+            closeSoftKeyboard()
+
+            val quickAdd = ActivityScenario.launch(QuickAddActivity::class.java)
+            try {
+                dictate("Prepare the quarterly report Friday at 8")
+                waitForText("Prepare the quarterly report")
+                pressBack()
+                waitForText("Discard changes?")
+                composeRule.onNodeWithText("Discard").performClick()
+                waitForText("Unsaved own draft")
+            } finally {
+                quickAdd.close()
+            }
+        } finally {
+            main.close()
+        }
+    }
+
+    @Test
+    fun closingTheQuickAddFormClosesItsWindowSoTheDraftCannotRefillLaterAdds() {
+        resetTestState()
+        val scenario = ActivityScenario.launch(QuickAddActivity::class.java)
+        try {
+            dictate("Prepare the quarterly report Friday at 8")
+            waitForText("Prepare the quarterly report")
+            closeSoftKeyboard()
+            pressBack()
+            waitForText("Discard changes?")
+            composeRule.onNodeWithText("Discard").performClick()
+            // The form's MainActivity finishes instead of staying on its Home with the draft still attached.
+            waitFor("quick add form window to close") {
+                composeRule.onAllNodesWithText("Prepare the quarterly report", substring = true).assertCountEquals(0)
+                composeRule.onAllNodesWithContentDescription("Add task").assertCountEquals(0)
+            }
         } finally {
             scenario.close()
         }

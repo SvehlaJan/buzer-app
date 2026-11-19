@@ -41,6 +41,7 @@
         </activity>
         <activity
             android:name=".quickadd.QuickAddActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|fontScale|density|locale|layoutDirection"
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTask"

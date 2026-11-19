@@ -2,8 +2,10 @@ package app.buzer.android.quickadd
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -28,6 +30,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import java.time.ZoneId
+import java.util.UUID
 
 /**
  * Voice quick add dialog opened from the home-screen widget. The owner dictates (Gboard Rambler)
@@ -47,6 +50,19 @@ class QuickAddActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Dialog themes close on an outside tap, which would silently drop a counting-down task.
+        setFinishOnTouchOutside(false)
+        // Back while a ready task counts down or is being created leaves the screen like Home does:
+        // the dialog goes to the background and the task is still created (spec "Countdown rules").
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (state is QuickAddState.Countdown || state is QuickAddState.Creating) {
+                    moveTaskToBack(true)
+                } else {
+                    finish()
+                }
+            }
+        })
         setContent {
             BuzerTheme {
                 Surface(color = MaterialTheme.colorScheme.surface) {
@@ -117,10 +133,15 @@ class QuickAddActivity : ComponentActivity() {
         const val EXTRA_QUICK_ADD_DRAFT = "app.buzer.extra.QUICK_ADD_DRAFT"
         private val json = Json { ignoreUnknownKeys = true }
 
-        /** Opens the add-task form pre-filled; a fresh task because MainActivity reads extras only in onCreate. */
+        /**
+         * Opens the add-task form pre-filled in a new MainActivity on top of whatever the owner has open
+         * (no CLEAR_TASK: that would destroy unsaved forms and blockers). The unique data URI keeps the
+         * intent from matching an existing task root, so a fresh instance always reads the extras in onCreate.
+         */
         internal fun formIntent(context: Context, draft: QuickAddDraft): Intent =
             Intent(context, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                data = Uri.parse("buzer://quick-add/${UUID.randomUUID()}")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 putExtra(AddTaskWidgetProvider.EXTRA_OPEN_ADD_TASK, true)
                 putExtra(EXTRA_QUICK_ADD_DRAFT, json.encodeToString(QuickAddDraft.serializer(), draft))
             }
