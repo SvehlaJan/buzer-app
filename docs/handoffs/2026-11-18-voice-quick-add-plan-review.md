@@ -109,9 +109,8 @@ Rulings made during implementation (each with its cost if wrong):
 - The dialog state is a pure reducer (`reduceQuickAdd`); the activity owns the 1 s ticker.
 - Route tests live in `backend/test/http/quickAddRoute.test.ts`.
 
-Deferred minors (self-review):
-- Rotating the phone while the dialog is open recreates it and loses the typed text.
-- Back during the countdown closes the dialog without creating the task (Home still creates).
+Self-review minors (rotation, Back during the countdown) were re-graded by the fresh review
+below and fixed.
 
 Verification:
 - Command: `cd backend && npm test && npm run typecheck && npm run build`
@@ -133,9 +132,65 @@ Verification:
 - Evidence: 120/121; `BlockerActivityFakeBackendTest.automatedReviewStartPreservesDirtyAddDraft`
   ("Activity never becomes RESUMED") passed on a class rerun, 44/44.
 
-- Command: final whole-branch review
-- Result: self-review only (no reviewer subagent was requested in this session)
-- Evidence: no key in log/capture paths; findings above.
+## Fresh whole-branch review (2026-11-19, Opus reviewer subagent)
+
+Verdict: "ready to merge with fixes". Fixed test-first (each new test failed before the fix):
+- Critical: an outside tap or Back during the countdown/create silently dropped the task.
+  `setFinishOnTouchOutside(false)`; Back during Countdown/Creating → `moveTaskToBack(true)`.
+  Test `backDuringCountdownStillCreatesTheTask` RED→GREEN.
+- Important: rotation/config change reset the dialog and cancelled the countdown. Manifest
+  `configChanges` on `QuickAddActivity`. Test `rotationDuringCountdownStillCreatesTheTask` RED→GREEN.
+- Important: `FLAG_ACTIVITY_CLEAR_TASK` wiped the owner's open forms/blockers. The form intent now
+  uses `NEW_TASK` plus a unique `buzer://quick-add/<uuid>` data URI, so a fresh `MainActivity`
+  stacks on top. Test `reviewFormLeavesTheOwnersOpenAddFormIntact` RED→GREEN.
+- Important: the draft re-filled every later Add in that `MainActivity`. A form opened for a quick
+  add draft now finishes its `MainActivity` when it closes (save, discard, back), returning the
+  owner to where they were. Test `closingTheQuickAddFormClosesItsWindowSoTheDraftCannotRefillLaterAdds`
+  RED→GREEN.
+- Important: an extraction failure also reported a spurious `quick_add_classify_failed`. The
+  classifier error is now reported only when extraction succeeded. Tests assert the exact marker
+  lists (incl. the new "extraction OK, classifier deadline → review" case).
+- Important: an empty/invalid `GEMINI_EXTRACT_THINKING_LEVEL` crashed the whole backend and a bad
+  `QUICK_ADD_TIMEOUT_MS` made every draft abort. Empty = unset; invalid → default + warning;
+  timeout must be an integer 1000–19000. New `backend/test/config.test.ts`.
+
+Rulings on the review:
+- Closing the quick add form finishes its `MainActivity` (instead of the reviewer's
+  "consume the draft once in `BuzerApp`") — one mechanism fixes both re-seeding and the stacked
+  window — cost if wrong: after saving, the owner lands on the launcher instead of the app's Home.
+- `MainActivity` still re-reads the draft extra after recreation (rotation keeps the pre-fill);
+  relaunch from Recents after process death can show a stale pre-filled form — cost: the owner
+  discards it.
+- Declined-to-judge items: background activity launch when a `review` arrives after the owner
+  pressed Home (the app holds the overlay permission, which normally exempts it) — verify on the
+  Pixel in Task 8; quick add bypassing `ForegroundReadinessGate` — product call for the owner;
+  IME Send on multi-line field (Send button covers it); DST fold (pre-existing); prompt injection
+  (owner-only).
+
+Deferred minors (from the review): create failure opens the form without the error message;
+non-2xx Gemini bodies not cancelled; abort during body read mislabelled; impossible dates like
+`2026-11-31T09:00` roll over; timer not cleared if `listRecentExamples` throws; seeding persists
+the AI's project as the remembered project; unknown project id stays selected; vacuous
+`assertNoRecordedCall` when the call-log endpoint errors; review/ready device tests don't assert
+start/duration/"Created"; spawned `MainActivity` not closed in teardown (possible cause of the
+earlier `automatedReviewStartPreservesDirtyAddDraft` flake); `MAX_OPTIONS` slicing duplicated.
+
+- Command: `cd backend && npm test && npm run build`
+- Result: PASS
+- Evidence: 46 files, 579 tests (after review fixes).
+
+- Command: `ANDROID_TEST_CLASS=app.buzer.android.quickadd.QuickAddRealBackendTest scripts/e2e-real-backend.sh`
+- Result: PASS
+- Evidence: 8/8 (4 new review-fix tests failed before the fixes).
+
+- Command: `scripts/e2e-real-backend.sh` (full, unfiltered, after review fixes)
+- Result: PASS
+- Evidence: 125/125 on pixel8Api34; the earlier `automatedReviewStartPreservesDirtyAddDraft` flake
+  did not recur.
+
+- Command: `cd client && ./gradlew :shared:testAndroidHostTest :androidApp:testDebugUnitTest :androidApp:assembleDebug`
+- Result: PASS
+- Evidence: BUILD SUCCESSFUL after review fixes.
 
 Manual verification: none on a device yet (plan Task 8).
 

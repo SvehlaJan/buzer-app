@@ -256,9 +256,17 @@ New `AppConfig` keys, documented in `docs/runbooks/production-rollout.md` and `.
 | `client/androidApp/.../widget/AddTaskWidgetProvider.kt` + `res/` | PendingIntent targets `QuickAddActivity` (`FLAG_IMMUTABLE`). Label "🎤 Quick add". |
 | `AndroidManifest.xml` | Declare `QuickAddActivity` (`exported=false`, `excludeFromRecents=true`, `taskAffinity=""`, `launchMode=singleTask`). |
 
-Opening the form: the dialog starts `MainActivity` with `FLAG_ACTIVITY_NEW_TASK |
-FLAG_ACTIVITY_CLEAR_TASK`, `EXTRA_OPEN_ADD_TASK = true` and `EXTRA_QUICK_ADD_DRAFT`, then
-finishes. `MainActivity` reads its extras only in `onCreate`, hence the fresh task.
+Opening the form: the dialog starts a new `MainActivity` with `FLAG_ACTIVITY_NEW_TASK`, a unique
+`buzer://quick-add/<uuid>` data URI (so the intent never matches an existing task root and a fresh
+instance reads the extras in `onCreate`), `EXTRA_OPEN_ADD_TASK = true` and
+`EXTRA_QUICK_ADD_DRAFT`, then finishes. No `CLEAR_TASK`: the form stacks on top of whatever the
+owner has open (unsaved forms, blockers) instead of destroying it. When that form closes (saved,
+discarded, back) its `MainActivity` finishes, so the owner returns to where they were and the
+draft can never re-fill a later Add.
+
+Dialog lifecycle (owner review fixes, 2026-11-19): an outside tap does not close the dialog;
+Back during the countdown or create moves the dialog to the background like Home (the task is
+still created); configuration changes (rotation, dark mode) do not recreate it.
 
 Creation result: `CoordinatorActionResult.Success` → "Created", finish after 1 s. Any other
 result → open the pre-filled form (the owner retries there). No new retry or queue logic.

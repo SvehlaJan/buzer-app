@@ -213,7 +213,7 @@ Modify `ui/screens/AddTaskScreen.kt` (`initialDraft`), `ui/App.kt`, `MainActivit
       seeded project or assignee. Back from a pre-filled form asks to discard like any unsaved
       draft (expected). `App.kt`/`MainActivity`: decode `EXTRA_QUICK_ADD_DRAFT` (JSON of
       `QuickAddDraft`) → mapping → `AddTaskScreen`. The dialog opens the form with
-      `FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TASK` (extras are read only in `onCreate`)
+      `FLAG_ACTIVITY_NEW_TASK` + a unique data URI (review fix: no `CLEAR_TASK`; extras are read only in `onCreate`)
       and finishes.
 - [x] Widget PendingIntent → `QuickAddActivity` (`FLAG_IMMUTABLE`); label "🎤 Quick add";
       manifest per spec.
@@ -224,7 +224,7 @@ Modify `ui/screens/AddTaskScreen.kt` (`initialDraft`), `ui/App.kt`, `MainActivit
 
 **Files:** Create `client/androidApp/src/androidTest/kotlin/app/buzer/android/quickadd/QuickAddRealBackendTest.kt`.
 
-- [ ] Tests against the `e2eServer` fakes, launching `QuickAddActivity` directly:
+- [x] Tests against the `e2eServer` fakes, launching `QuickAddActivity` directly:
       (1) "Call the dentist tomorrow at nine" → countdown → task appears in the e2e mirror in Test
       Personal with 15 min; (2) same, tap Undo → no `POST /tasks` recorded; (3) "Prepare the
       quarterly report Friday at 8" → the add-task form opens with that title and Test Shared
