@@ -70,6 +70,8 @@ export class QuickAddService {
     const timer = setTimeout(() => controller.abort(), deps.timeoutMs);
     const started = Date.now();
     const latency = { extract: 0, classify: 0, total: 0 };
+    // Reported only when extraction succeeded: if extraction failed, the classifier was aborted with it.
+    let classifyError: unknown = null;
 
     const classificationPromise = deps.classifier.classify({
       input: decisionInput(request.text, local, request.timeZone, projects, collaboratorNames, deps.tasks, deps.ownerId),
@@ -80,7 +82,7 @@ export class QuickAddService {
       (value): Classification | null => { latency.classify = Date.now() - started; return value; },
       (error: unknown): null => {
         latency.classify = Date.now() - started;
-        deps.observability.captureException(error, { marker: "quick_add_classify_failed", requestId: request.requestId });
+        classifyError = error;
         return null;
       }
     );
@@ -105,6 +107,9 @@ export class QuickAddService {
 
     const rawClassification = await classificationPromise;
     clearTimeout(timer);
+    if (classifyError !== null) {
+      deps.observability.captureException(classifyError, { marker: "quick_add_classify_failed", requestId: request.requestId });
+    }
     latency.total = Date.now() - started;
     const classification = extraction.isTask ? rawClassification : null;
 

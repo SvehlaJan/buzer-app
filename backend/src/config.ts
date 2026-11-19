@@ -21,12 +21,23 @@ export interface AppConfig {
 
 const THINKING_LEVELS = ["minimal", "low", "medium", "high", "xhigh"];
 
+const DEFAULT_QUICK_ADD_TIMEOUT_MS = 15_000;
+
+// Optional quick add settings never crash the backend: empty means unset, invalid falls back with a warning.
 function thinkingLevel(value: string | undefined): string {
-  const level = value ?? "minimal";
-  if (!THINKING_LEVELS.includes(level)) {
-    throw new Error(`GEMINI_EXTRACT_THINKING_LEVEL must be one of ${THINKING_LEVELS.join(", ")}`);
-  }
-  return level;
+  if (!value) return "minimal";
+  if (THINKING_LEVELS.includes(value)) return value;
+  console.warn(`GEMINI_EXTRACT_THINKING_LEVEL must be one of ${THINKING_LEVELS.join(", ")}; using "minimal"`);
+  return "minimal";
+}
+
+/** 1–19 s: the deadline must stay below the Android client's 20 s request timeout. */
+function quickAddTimeoutMs(value: string | undefined): number {
+  if (!value) return DEFAULT_QUICK_ADD_TIMEOUT_MS;
+  const parsed = Number(value);
+  if (Number.isInteger(parsed) && parsed >= 1_000 && parsed <= 19_000) return parsed;
+  console.warn(`QUICK_ADD_TIMEOUT_MS must be an integer between 1000 and 19000; using ${DEFAULT_QUICK_ADD_TIMEOUT_MS}`);
+  return DEFAULT_QUICK_ADD_TIMEOUT_MS;
 }
 
 export function loadConfig(): AppConfig {
@@ -44,9 +55,9 @@ export function loadConfig(): AppConfig {
     WHATSAPP_SESSION_PATH: process.env.WHATSAPP_SESSION_PATH ?? "whatsapp-sessions",
     WHATSAPP_CLIENT_ID: process.env.WHATSAPP_CLIENT_ID ?? "buzer",
     GEMINI_API_KEY: process.env.GEMINI_API_KEY ?? "",
-    GEMINI_EXTRACT_MODEL: process.env.GEMINI_EXTRACT_MODEL ?? "gemini-3.5-flash-lite",
+    GEMINI_EXTRACT_MODEL: process.env.GEMINI_EXTRACT_MODEL || "gemini-3.5-flash-lite",
     GEMINI_EXTRACT_THINKING_LEVEL: thinkingLevel(process.env.GEMINI_EXTRACT_THINKING_LEVEL),
-    QUICK_ADD_TIMEOUT_MS: Number(process.env.QUICK_ADD_TIMEOUT_MS ?? 15_000)
+    QUICK_ADD_TIMEOUT_MS: quickAddTimeoutMs(process.env.QUICK_ADD_TIMEOUT_MS)
   };
 }
 

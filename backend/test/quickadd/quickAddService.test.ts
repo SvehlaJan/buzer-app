@@ -130,7 +130,26 @@ describe("QuickAddService", () => {
     await expect(service.draft(REQUEST)).rejects.toBeInstanceOf(QuickAddUnavailableError);
     expect(calls.extract[0]!.signal.aborted).toBe(true);
     expect(calls.classify[0]!.signal.aborted).toBe(true);
-    expect(observability.exceptions.map((e) => e.context?.marker)).toContain("quick_add_extract_failed");
+    expect(observability.exceptions.map((e) => e.context?.marker)).toEqual(["quick_add_extract_failed"]);
+  });
+
+  it("reports only the extraction failure when extraction fails fast and aborts the classifier", async () => {
+    const { service, observability } = setup({
+      extract: async () => { throw new Error("gemini 503"); },
+      classify: (input) => new Promise((_resolve, reject) => input.signal.addEventListener("abort", () => reject(new Error("aborted"))))
+    });
+    await expect(service.draft(REQUEST)).rejects.toBeInstanceOf(QuickAddUnavailableError);
+    expect(observability.exceptions.map((e) => e.context?.marker)).toEqual(["quick_add_extract_failed"]);
+  });
+
+  it("returns review when extraction succeeds but the classifier hits the deadline", async () => {
+    const { service, observability } = setup({
+      timeoutMs: 20,
+      classify: (input) => new Promise((_resolve, reject) => input.signal.addEventListener("abort", () => reject(new Error("aborted"))))
+    });
+    const { response } = await service.draft(REQUEST);
+    expect(response.status).toBe("review");
+    expect(observability.exceptions.map((e) => e.context?.marker)).toEqual(["quick_add_classify_failed"]);
   });
 
   it("classifier failure gives a review draft from the extraction only", async () => {
