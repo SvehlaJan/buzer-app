@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Buzer</string>
-    <string name="add_task_widget_title">Add strict task</string>
-    <string name="add_task_widget_description">Open the committed task form.</string>
+    <string name="add_task_widget_title">🎤 Quick add</string>
+    <string name="add_task_widget_description">Dictate a task; AI fills in the details.</string>
 </resources>

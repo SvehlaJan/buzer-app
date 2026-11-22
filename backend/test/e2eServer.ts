@@ -10,6 +10,7 @@ import {
   type E2EMorningReviewScenario
 } from "./fakes/e2eFixtures.js";
 import { E2E_SCENARIOS, E2ETodoistAdapter, type E2EScenario } from "./fakes/e2eTodoistAdapter.js";
+import { e2eQuickAddClassifier, e2eQuickAddExtractor } from "./fakes/quickAddFakes.js";
 import { RecordingBackendObservability } from "./fakes/recordingBackendObservability.js";
 
 const CURRENT_USER_ID = "user-me";
@@ -64,6 +65,7 @@ export async function buildE2EServer(): Promise<E2EServer> {
     db,
     currentUserId: CURRENT_USER_ID,
     todoist: adapter,
+    quickAdd: { extractor: e2eQuickAddExtractor, classifier: e2eQuickAddClassifier, timeoutMs: 5_000 },
     whatsapp: { sender: new DryRunSender(), recipientId: "e2e-recipient" },
     observability
   });

@@ -34,6 +34,7 @@ import app.buzer.android.ui.navigation.ExternalTodoistLauncher
 import app.buzer.android.ui.screens.ForegroundReadinessGate
 import app.buzer.android.ui.status.setBuzerContent
 import app.buzer.android.observability.ObservabilityRuntime
+import app.buzer.android.quickadd.QuickAddActivity
 import app.buzer.android.widget.AddTaskWidgetProvider
 import app.buzer.shared.diagnostics.AppLog
 import app.buzer.shared.model.CreateTaskRequest
@@ -156,10 +157,13 @@ class MainActivity : ComponentActivity() {
         refreshEnforcement(forceTodoist = false)
         refreshMorningReviewAvailability()
         val openAddTask = intent.getBooleanExtra(AddTaskWidgetProvider.EXTRA_OPEN_ADD_TASK, false)
+        val quickAddDraft = QuickAddActivity.draftFrom(intent)
         setBuzerContent {
             Box(modifier = Modifier.fillMaxSize()) {
                 BuzerApp(
                     openAddTask = openAddTask,
+                    quickAddDraft = quickAddDraft,
+                    onQuickAddFormClosed = ::finish,
                     snapshot = snapshotViewState,
                     homeRefreshInFlight = homeRefreshInFlight,
                     homeInteractionInFlight = homeInteractionInFlight,

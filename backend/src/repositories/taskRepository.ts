@@ -27,6 +27,13 @@ export interface TodoistTaskUpsert {
   commitmentOwnerId?: string | null;
 }
 
+export interface RecentTaskExample {
+  title: string;
+  projectId: string | null;
+  durationMinutes: number | null;
+  assigneeId: string | null;
+}
+
 export interface TaskWithCommitment extends TodoistTaskUpsert {
   parentId: string | null;
   childOrder: number | null;
@@ -237,6 +244,17 @@ export class TaskRepository {
       order by coalesce(t.due_datetime, '9999-12-31T23:59:59Z'), t.title
     `).all() as TaskWithCommitmentRow[];
     return rows.map(mapTaskWithCommitment);
+  }
+
+  /** Recent root tasks (open or completed, not deleted) used as quick add examples. */
+  listRecentExamples(limit: number): RecentTaskExample[] {
+    return this.db.prepare(`
+      select title, project_id as projectId, duration_minutes as durationMinutes, assignee_id as assigneeId
+      from todoist_tasks
+      where parent_id is null and deleted_at is null
+      order by updated_at desc, todoist_task_id
+      limit ?
+    `).all(limit) as RecentTaskExample[];
   }
 
   updateCommitmentState(

@@ -60,7 +60,9 @@ import app.buzer.shared.model.ChecklistDraft
 import app.buzer.shared.model.CreateTaskRequest
 import app.buzer.shared.model.ProjectCollaborator
 import app.buzer.shared.model.ProjectItem
+import app.buzer.shared.model.QuickAddDraft
 import app.buzer.shared.model.RecurrencePreset
+import app.buzer.android.quickadd.toEditorDraft
 import app.buzer.shared.ui.taskeditor.ChecklistEditorDraft
 import app.buzer.shared.ui.taskeditor.validateChecklistDrafts
 import java.time.LocalDateTime
@@ -225,7 +227,8 @@ fun AddTaskScreen(
     refreshProjects: (suspend () -> List<ProjectItem>)? = null,
     initialSelectedProjectId: String? = null,
     persistSelectedProjectId: ((String) -> Unit)? = null,
-    nowProvider: () -> LocalDateTime = { LocalDateTime.now() }
+    nowProvider: () -> LocalDateTime = { LocalDateTime.now() },
+    quickAddDraft: QuickAddDraft? = null
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -247,7 +250,10 @@ fun AddTaskScreen(
     val persistProjectId: (String) -> Unit = persistSelectedProjectId ?: { projectId ->
         projectSelectionStore?.setSelectedProjectId(projectId)
     }
-    var draft by remember { mutableStateOf(TaskEditorDraft(title = "")) }
+    // A quick add draft seeds the editor; its projectId wins over the remembered project below.
+    var draft by remember {
+        mutableStateOf(quickAddDraft?.toEditorDraft(ZoneId.systemDefault()) ?: TaskEditorDraft(title = ""))
+    }
     var touchedFields by remember { mutableStateOf<Set<TaskEditorField>>(emptySet()) }
     var submitAttempted by remember { mutableStateOf(false) }
     var submitDialogMessage by remember { mutableStateOf<String?>(null) }

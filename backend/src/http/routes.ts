@@ -4,6 +4,7 @@ import type { CollaboratorRepository } from "../repositories/collaboratorReposit
 import type { DeviceRepository } from "../repositories/deviceRepository.js";
 import type { ProjectRepository } from "../repositories/projectRepository.js";
 import type { BuildServerOptions } from "../server.js";
+import { type QuickAddService, QuickAddUnavailableError } from "../quickadd/quickAddService.js";
 import type { TaskActionService } from "../services/taskActionService.js";
 import type { MutationRunResult, TaskSnapshot } from "../services/taskMutationRunner.js";
 import type { TaskSnapshotService } from "../services/taskSnapshotService.js";
@@ -80,6 +81,11 @@ const updateTaskBody = z.strictObject({
   childMutations: z.array(childMutation).max(30)
 });
 
+const quickAddDraftBody = z.strictObject({
+  text: z.string().trim().min(1).max(1000),
+  timeZone
+});
+
 const deviceCheckInBody = z.strictObject({
   deviceId: opaqueValue,
   appVersion: z.string().trim().min(1).max(200),
@@ -93,6 +99,7 @@ export interface RouteServices {
   projects: ProjectRepository;
   collaborators: CollaboratorRepository;
   devices: DeviceRepository;
+  quickAdd: QuickAddService | null;
 }
 
 export function registerRoutes(app: FastifyInstance, options: BuildServerOptions, services: RouteServices): void {
@@ -209,6 +216,25 @@ export function registerRoutes(app: FastifyInstance, options: BuildServerOptions
       ...(signal !== undefined ? { signal } : {})
     });
     return sendMutationResult(reply, result);
+  });
+
+  app.post("/quick-add/draft", async (request, reply) => {
+    const body = quickAddDraftBody.parse(request.body);
+    const unavailable = (message: string) => reply.status(503).send({ code: "quick_add_unavailable", message });
+    if (services.quickAdd === null) {
+      return unavailable("Quick add is not configured");
+    }
+    try {
+      const { response, log } = await services.quickAdd.draft({ text: body.text, timeZone: body.timeZone, requestId: request.id });
+      request.log.info(log, "quick_add_draft");
+      return response;
+    } catch (error) {
+      if (error instanceof QuickAddUnavailableError) {
+        request.log.info({ event: "quick_add_draft", requestId: request.id, text: body.text, status: "unavailable" }, "quick_add_draft");
+        return unavailable(error.message);
+      }
+      throw error;
+    }
   });
 
   app.post("/tasks/:id/start", async (request, reply) => {

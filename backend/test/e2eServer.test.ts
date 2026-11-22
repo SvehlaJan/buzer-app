@@ -817,3 +817,36 @@ describe("debug surface parity & failure modes", () => {
     });
   });
 });
+
+describe("quick add fakes", () => {
+  async function draft(server: E2EServer, text: string) {
+    return server.app.inject({ method: "POST", url: "/quick-add/draft", headers: auth, payload: { text, timeZone: "Europe/Prague" } });
+  }
+
+  it("drafts the dentist sentence as ready in Test Personal", async () => {
+    await withServer(async (server) => {
+      const response = await draft(server, "Call the dentist tomorrow at nine");
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({
+        status: "ready",
+        draft: { title: "Call the dentist", durationMinutes: 15, projectId: "project-personal", projectName: "Test Personal" }
+      });
+    });
+  });
+
+  it("drafts the report sentence as review in Test Shared", async () => {
+    await withServer(async (server) => {
+      const response = await draft(server, "Prepare the quarterly report Friday at 8");
+      expect(response.json()).toMatchObject({
+        status: "review",
+        draft: { title: "Prepare the quarterly report", projectId: "project-test", projectName: "Test Shared" }
+      });
+    });
+  });
+
+  it("answers 503 for the fail keyword", async () => {
+    await withServer(async (server) => {
+      expect((await draft(server, "please fail now")).statusCode).toBe(503);
+    });
+  });
+});

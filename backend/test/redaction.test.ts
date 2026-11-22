@@ -92,6 +92,12 @@ describe("Redaction Parity Engine", () => {
     expect(isCredentialKey("safeKey")).toBe(false);
   });
 
+  it("treats the Gemini API key header as a credential", () => {
+    expect(isCredentialKey("x-goog-api-key")).toBe(true);
+    expect(redactObject({ "x-goog-api-key": "abc123secret" })).toEqual({ "x-goog-api-key": "[REDACTED]" });
+    expect(redactString("x-goog-api-key: abc123secret")).not.toContain("abc123secret");
+  });
+
   it("redacts Error objects and nested data structures", () => {
     const err = new Error("Failed request with Authorization: Bearer SECRET_ANDROID_123");
     expect(redactAny(err)).toBe("Failed request with Authorization: Bearer [REDACTED]");
