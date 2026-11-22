@@ -1,8 +1,8 @@
 # Handoff: Voice Quick Add — Task 1 and owner plan review (2026-11-18)
 
 Plan: `docs/superpowers/plans/2026-11-18-voice-quick-add.md`.
-Checkbox status: Task 1 done (including the live check); Task 8 key and live-check steps done;
-Tasks 2–7 and the rest of Task 8 open.
+Checkbox status: Tasks 1–7 done; Task 8 key, live check and VPS deploy/smoke test done; billing
+confirmation, Pixel dictation and the handoff box of Task 8 open.
 Spec: `docs/superpowers/specs/2026-11-18-voice-quick-add-design.md` (revised).
 Decision: `docs/decisions/2026-11-18-voice-quick-add.md` (revised, with a "Revision" section).
 

@@ -234,7 +234,7 @@ Modify `ui/screens/AddTaskScreen.kt` (`initialDraft`), `ui/App.kt`, `MainActivit
       (`BlockerActivityFakeBackendTest.automatedReviewStartPreservesDirtyAddDraft`, "Activity never
       becomes RESUMED") passed on a class rerun (44/44) → emulator lifecycle flake.
 - [x] Commit `test: cover voice quick add end to end`.
-- [ ] Push; check `gh run list --workflow=ci.yml --limit 1` (waits for the owner's go-ahead).
+- [x] Push; check `gh run list --workflow=ci.yml --limit 1` → branch run and master run green (2026-11-22).
 
 ### Task 8: Live rollout and manual verification (owner + agent)
 
@@ -244,8 +244,8 @@ Modify `ui/screens/AddTaskScreen.kt` (`initialDraft`), `ui/App.kt`, `MainActivit
       (billing linked, prepaid credit > 0).
 - [x] Live API check (moved from Task 1, done 2026-11-18 from the VPS): shapes match the notes;
       latencies in the notes.
-- [ ] Deploy the backend (runbook), restart, smoke test `/quick-add/draft` with `curl` from the dev
-      machine (bearer token from the local env, not pasted into notes).
+- [x] Deploy the backend (runbook), restart, smoke test `/quick-add/draft` with `curl` (done
+      2026-11-22 from the VPS itself, token read from the VPS `.env`; results in the handoff).
 - [ ] Install on the Pixel 10 (`docs/notes/local-development.md`), add the widget, dictate the spec
       fixtures with Rambler (including the Slovak and the delegated one). Record status, latency
       and the Todoist result per fixture. If drafts are wrong, try `GEMINI_EXTRACT_MODEL=gemini-4-hydrogen`
