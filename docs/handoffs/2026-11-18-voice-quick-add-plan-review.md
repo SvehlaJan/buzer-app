@@ -194,8 +194,38 @@ earlier `automatedReviewStartPreservesDirtyAddDraft` flake); `MAX_OPTIONS` slici
 
 Manual verification: none on a device yet (plan Task 8).
 
+## Merge and VPS rollout (2026-11-22)
+
+- Pushed `feature/voice-quick-add`; CI run 45000635060 green (client + backend).
+- Merged into `master` as `9c95749` (`--no-ff`), pushed; master CI run 45000911101 green.
+  Removed `.worktrees/voice-quick-add` and the local branch; the remote branches
+  `feature/voice-quick-add` and `ccr-0ea14ff4-6n9fml` still exist.
+- Deployed with `ssh oc-vps.taila50381.ts.net 'BUZER_REPO_DIR=/home/skclaw/PROJECTS/buzer-app
+  ~/PROJECTS/buzer-app/scripts/deploy-vps.sh'`: checkout `9c95749`, container rebuilt, health OK.
+  Untracked VPS files (`backup.log`, `client/local.properties.backup-20261120`) left untouched.
+
+Verification:
+- Command: smoke test from the VPS (bearer token read from `.env`, never printed):
+  `POST http://127.0.0.1:18432/quick-add/draft` with three fixture sentences
+- Result: PASS (endpoint live; Gemini key works)
+- Evidence: HTTP 200 in 1.96–2.29 s (extract ~2.2 s, classify ~0.35 s). All three `review`:
+
+| Sentence | Draft | Probabilities (project / duration / assignee) |
+| --- | --- | --- |
+| Call the dentist tomorrow at nine | *Call the dentist*, 2026-11-23 09:00 local, 15 min, Personal | 0.44 / 0.87 / 0.93 |
+| Petra should buy milk | *Buy milk*, unscheduled, Home, assignee Me | 0.72 / 0.70 / 0.82 |
+| Uh, the thing, you know | sentence as title, nothing else | — (not a task) |
+
+  The `quick_add_draft` log line appears once per request with these values.
+
+Observation: with the owner's real 100-task history, Decision 1's project confidence is well
+below the 0.80 threshold, so most drafts will open the pre-filled form. "Petra" is not one of the
+owner's Todoist collaborators, so the assignee stays the owner. Revisit the project threshold or
+the example rows after real dictations (plan Task 8).
+
 ## Next recommended step
 
-Push `feature/voice-quick-add` and check CI, merge to `master`, then plan Task 8: confirm billing
-shows a paid tier, deploy to the VPS (the key is already in `.env`), smoke test
-`/quick-add/draft`, install on the Pixel 10 and dictate the spec fixtures.
+Plan Task 8 on the device: confirm the Gemini project shows a paid tier, install the app on the
+Pixel 10, add the "🎤 Quick add" widget, dictate the spec fixtures with Rambler (incl. Slovak and
+a real collaborator), check the background-launch case (a `review` arriving after pressing
+Home), then tune `PROJECT_THRESHOLD` from the `quick_add_draft` log lines.
