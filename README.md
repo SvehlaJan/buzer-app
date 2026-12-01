@@ -116,3 +116,11 @@ AI-powered voice input, to make capturing a commitment even easier. It is planne
 ## Working on this repository
 
 [AGENTS.md](AGENTS.md) defines the working agreement and verification requirements. [Decisions](docs/decisions), [specifications and plans](docs/superpowers), and [session handoffs](docs/handoffs) preserve the reasoning behind the code.
+
+## Disclaimer
+
+This is a personal project. The views, code, and opinions expressed here are my own and do not represent those of my current or past employers.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
